@@ -151,6 +151,7 @@ async fn get_text(client: &Client, url: &str) -> Result<String, String> {
 }
 
 async fn fetch_mawaqit(client: &Client, slug: &str) -> Result<(String, BTreeMap<String, DayTimes>), String> {
+    let slug = mawaqit_slug(slug).ok_or("invalid Mawaqit mosque slug")?;
     let html = get_text(client, &format!("https://mawaqit.net/fr/{slug}")).await?;
     mawaqit_schedule(&parse_conf_data(&html)?)
 }

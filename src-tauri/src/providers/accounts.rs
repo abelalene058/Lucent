@@ -178,8 +178,8 @@ const MANUAL_SECRETS: &[(&str, &[&str])] = &[
 pub fn status(app: &AppHandle, provider: &str) -> AccountStatus {
     let state = app.state::<AppState>();
     let use_cli = state.settings.read().providers.use_local_cli_credentials;
-    let creds = credentials_path(provider).and_then(|p| read_json(&p));
-    let cli = use_cli && creds.as_ref().is_some_and(|c| cli_signed_in(provider, c));
+    let creds = use_cli.then(|| credentials_path(provider).and_then(|p| read_json(&p))).flatten();
+    let cli = creds.as_ref().is_some_and(|c| cli_signed_in(provider, c));
     let names = secrets::names(&state.db);
     let manual = MANUAL_SECRETS
         .iter()

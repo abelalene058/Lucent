@@ -257,7 +257,15 @@ fn broadcast(views: &[ClipView]) {
 // ---------------------------------------------------------------------------------------------
 
 fn load_pins(app: &AppHandle) {
-    let Some(json) = app.state::<crate::AppState>().db.kv_get(PINS_KEY) else { return };
+    let Some(stored) = app.state::<crate::AppState>().db.kv_get(PINS_KEY) else { return };
+    let json = if let Some(b64) = stored.strip_prefix("dpapi:") {
+        let Ok(bytes) = STANDARD.decode(b64) else { return };
+        let Ok(plain) = crate::win32::dpapi::unprotect(&bytes) else { return };
+        let Ok(text) = String::from_utf8(plain) else { return };
+        text
+    } else {
+        stored
+    };
     let Ok(saved) = serde_json::from_str::<Vec<Saved>>(&json) else { return };
     let mut entries = ENTRIES.lock();
     for s in saved {
@@ -289,7 +297,14 @@ fn save_pins() {
         })
         .collect();
     if let Ok(json) = serde_json::to_string(&saved) {
-        if let Err(err) = app.state::<crate::AppState>().db.kv_set(PINS_KEY, &json) {
+        let payload = match crate::win32::dpapi::protect(json.as_bytes()) {
+            Ok(encrypted) => format!("dpapi:{}", STANDARD.encode(encrypted)),
+            Err(err) => {
+                eprintln!("[lucent] could not encrypt pinned clipboard items: {err}");
+                return;
+            }
+        };
+        if let Err(err) = app.state::<crate::AppState>().db.kv_set(PINS_KEY, &payload) {
             eprintln!("[lucent] could not save pinned clipboard items: {err}");
         }
     }

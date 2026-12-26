@@ -464,6 +464,9 @@ fn check_target(path: &str) -> Result<(), String> {
         }
         return Ok(());
     }
+    if !app_search::is_local_path(path) {
+        return Err("only local targets can be launched".into());
+    }
     let lower = path.to_ascii_lowercase();
     if !(lower.ends_with(".lnk") || lower.ends_with(".exe") || lower.ends_with(".url")) || !std::path::Path::new(path).exists() {
         return Err("only existing .lnk / .url / .exe targets can be launched".into());

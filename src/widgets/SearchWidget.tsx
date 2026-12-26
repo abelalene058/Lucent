@@ -169,7 +169,7 @@ export function SearchWidget({ span, preview, palette }: WidgetProps & { palette
         ...ACTIONS.filter((a) => matchesWord(q, [...a.words, t(a.label)])).map((a) => ({ kind: "action" as const, id: a.id })),
         ...(killMode ? (hung && hung.length ? hung.map((app) => ({ kind: "hung" as const, app })) : hung ? [{ kind: "none-hung" as const }] : []) : []),
         ...clipItems,
-        ...(q && looksLikeUrl(q) ? [{ kind: "url" as const, url: q.startsWith("http") ? q : `https://${q}` }] : []),
+        ...(q && looksLikeUrl(q) ? [{ kind: "url" as const, url: /^https?:\/\//i.test(q) ? q : `https://${q}` }] : []),
         ...(q ? [{ kind: "web" as const, query: q }] : []),
       ];
 

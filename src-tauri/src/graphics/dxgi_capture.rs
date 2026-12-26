@@ -530,7 +530,7 @@ struct Capture {
     desktop: RECT,
     /// One reused staging texture per region (0 = dock, 1 = Settings window).
     staging: [Option<(ID3D11Texture2D, u32, u32)>; 2],
-    metadata: Vec<u8>,
+    metadata: Vec<u32>,
     /// Settings frame being built; swapped with the published buffer (no per-frame allocation).
     scratch: Vec<u8>,
     /// Output-local region the dock frame was last read from (`None` once it may be stale): see `republish`.
@@ -611,14 +611,16 @@ impl Capture {
         if size == 0 {
             return false;
         }
-        if self.metadata.len() < size {
-            self.metadata.resize(size, 0);
+        let words = size.div_ceil(std::mem::size_of::<u32>());
+        if self.metadata.len() < words {
+            self.metadata.resize(words, 0);
         }
+        let byte_len = (self.metadata.len() * std::mem::size_of::<u32>()) as u32;
         unsafe {
             let mut required = 0u32;
             if self
                 .duplication
-                .GetFrameMoveRects(size as u32, self.metadata.as_mut_ptr() as *mut DXGI_OUTDUPL_MOVE_RECT, &mut required)
+                .GetFrameMoveRects(byte_len, self.metadata.as_mut_ptr() as *mut DXGI_OUTDUPL_MOVE_RECT, &mut required)
                 .is_ok()
             {
                 let count = required as usize / std::mem::size_of::<DXGI_OUTDUPL_MOVE_RECT>();
@@ -630,7 +632,7 @@ impl Capture {
             let mut required = 0u32;
             if self
                 .duplication
-                .GetFrameDirtyRects(size as u32, self.metadata.as_mut_ptr() as *mut RECT, &mut required)
+                .GetFrameDirtyRects(byte_len, self.metadata.as_mut_ptr() as *mut RECT, &mut required)
                 .is_ok()
             {
                 let count = required as usize / std::mem::size_of::<RECT>();

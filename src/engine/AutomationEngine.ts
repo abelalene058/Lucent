@@ -129,6 +129,16 @@ class AutomationEngineImpl {
     }
   }
 
+  private safeEventTarget(raw?: string | null): string {
+    if (!raw) return "calendar-app";
+    try {
+      const parsed = new URL(raw.trim());
+      return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : "calendar-app";
+    } catch {
+      return "calendar-app";
+    }
+  }
+
   private firePreMeeting(up: UpcomingEvent, minutes: number): void {
     void ipc.mediaPause().catch((err) => console.warn("[lucent] media_pause failed", err));
     this.toast({
@@ -137,7 +147,7 @@ class AutomationEngineImpl {
       title: t("toast.meeting.title", { title: up.event.title, minutes }),
       subtitle: t("toast.meeting.subtitle", { time: formatTime(new Date(up.event.start)) }),
       actionLabel: t("toast.meeting.action"),
-      action: { kind: "open", target: up.event.url ?? "calendar-app" },
+      action: { kind: "open", target: this.safeEventTarget(up.event.url) },
       durationMs: 12_000,
     });
   }
@@ -157,7 +167,7 @@ class AutomationEngineImpl {
       actionLabel: t("toast.renewal.keep"),
       action: { kind: "dismiss" },
       secondaryLabel: t("toast.renewal.cancel"),
-      secondaryAction: { kind: "open", target: up.event.url ?? "calendar-app" },
+      secondaryAction: { kind: "open", target: this.safeEventTarget(up.event.url) },
       durationMs: 20_000,
     });
   }

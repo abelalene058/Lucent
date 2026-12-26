@@ -32,7 +32,7 @@ export function GithubWidget({ span }: WidgetProps) {
     <WidgetCard
       span={span}
       title={view.error ?? t("github.contributions", { count: formatCount(d.total) })}
-      onClick={() => !preview && void ipc.openTarget(d.notifications > 0 ? "https://github.com/notifications" : `https://github.com/${d.login}`)}
+      onClick={() => !preview && void ipc.openTarget(d.notifications > 0 ? "https://github.com/notifications" : `https://github.com/${encodeURIComponent(d.login)}`)}
     >
       <div className="flex h-full w-full items-center gap-2">
         <div className="relative shrink-0">
@@ -76,7 +76,7 @@ export function LeetcodeWidget({ span }: WidgetProps) {
   const d = view.data;
   const total = Math.max(1, d.easy + d.medium + d.hard);
   return (
-    <WidgetCard span={span} title={view.error ?? `${d.username} · ${formatCount(d.solved)} ${t("leetcode.solved")} · ${t("leetcode.streak", { count: d.streak })}`} onClick={() => !preview && void ipc.openTarget(`https://leetcode.com/u/${d.username}/`)}>
+    <WidgetCard span={span} title={view.error ?? `${d.username} · ${formatCount(d.solved)} ${t("leetcode.solved")} · ${t("leetcode.streak", { count: d.streak })}`} onClick={() => !preview && void ipc.openTarget(`https://leetcode.com/u/${encodeURIComponent(d.username)}/`)}>
       <div className="flex w-full min-w-0 items-center gap-2">
         {glyph}
         <div className="min-w-0 flex-1 leading-tight">

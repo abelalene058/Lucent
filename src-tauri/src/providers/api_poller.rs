@@ -83,10 +83,14 @@ impl Ctx {
 // HTTP helpers
 // ---------------------------------------------------------------------------------------------
 
+fn is_safe_path_segment(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
 async fn send_json(req: RequestBuilder) -> R<Value> {
-    let resp = req.send().await.map_err(|e| format!("network error: {e}"))?;
+    let resp = req.send().await.map_err(|e| format!("network error: {}", e.without_url()))?;
     let status = resp.status();
-    let text = resp.text().await.map_err(|e| e.to_string())?;
+    let text = resp.text().await.map_err(|e| e.without_url().to_string())?;
     if !status.is_success() {
         let snippet: String = text.chars().take(160).collect();
         return Err(format!("HTTP {}: {}", status.as_u16(), snippet.trim()));
@@ -361,6 +365,9 @@ async fn fetch_grok(ctx: &Ctx) -> R<Outcome> {
     let (Some(key), Some(team)) = (ctx.secret("xai_management_key"), ctx.secret("xai_team_id")) else {
         return Ok(Outcome::Unconfigured("Add an xAI management key and team id".into()));
     };
+    if !is_safe_path_segment(&team) {
+        return Err("invalid xAI team id".into());
+    }
     let v = send_json(
         CLIENT.get(format!("https://management-api.x.ai/v1/billing/teams/{team}/prepaid/balance")).bearer_auth(key),
     )
@@ -688,11 +695,11 @@ async fn fetch_gmail(ctx: &Ctx) -> R<Outcome> {
         .basic_auth(&address, Some(password.replace(' ', "")))
         .send()
         .await
-        .map_err(|e| format!("network error: {e}"))?;
+        .map_err(|e| format!("network error: {}", e.without_url()))?;
     if !resp.status().is_success() {
         return Err(format!("Gmail Atom feed returned HTTP {}", resp.status().as_u16()));
     }
-    let text = resp.text().await.map_err(|e| e.to_string())?;
+    let text = resp.text().await.map_err(|e| e.without_url().to_string())?;
     let unread = xml_tag(&text, "fullcount").and_then(|c| c.trim().parse::<f64>().ok()).unwrap_or(0.0);
     let midnight = local_midnight_epoch();
     let today_count = text
@@ -713,6 +720,9 @@ async fn fetch_x(ctx: &Ctx) -> R<Outcome> {
     let (Some(token), false) = (ctx.secret("x_bearer_token"), user.is_empty()) else {
         return Ok(Outcome::Unconfigured("Add an X API bearer token and your @handle".into()));
     };
+    if !is_safe_path_segment(&user) {
+        return Err("invalid X username".into());
+    }
     let v = send_json(
         CLIENT
             .get(format!("https://api.x.com/2/users/by/username/{user}"))
@@ -749,10 +759,14 @@ async fn fetch_instagram(ctx: &Ctx) -> R<Outcome> {
     let (Some(token), false) = (ctx.secret("instagram_access_token"), user.is_empty()) else {
         return Ok(Outcome::Unconfigured("Add an Instagram Graph API token and IG user id".into()));
     };
+    if !is_safe_path_segment(&user) {
+        return Err("invalid Instagram user id".into());
+    }
     let v = send_json(
         CLIENT
             .get(format!("https://graph.facebook.com/v21.0/{user}"))
-            .query(&[("fields", "followers_count,username"), ("access_token", token.as_str())]),
+            .bearer_auth(token)
+            .query(&[("fields", "followers_count,username")]),
     )
     .await?;
     let followers = v.get("followers_count").and_then(num).ok_or("no followers_count in response")?;
@@ -768,16 +782,19 @@ async fn fetch_tiktok(ctx: &Ctx) -> R<Outcome> {
     if user.is_empty() {
         return Ok(Outcome::Unconfigured("Add your TikTok @handle".into()));
     }
+    if !is_safe_path_segment(&user) {
+        return Err("invalid TikTok username".into());
+    }
     let resp = CLIENT
         .get(format!("https://www.tiktok.com/@{user}"))
         .header("Accept-Language", "en-US,en;q=0.8")
         .send()
         .await
-        .map_err(|e| format!("network error: {e}"))?;
+        .map_err(|e| format!("network error: {}", e.without_url()))?;
     if !resp.status().is_success() {
         return Err(format!("TikTok returned HTTP {}", resp.status().as_u16()));
     }
-    let html = resp.text().await.map_err(|e| e.to_string())?;
+    let html = resp.text().await.map_err(|e| e.without_url().to_string())?;
     let followers = tiktok_followers(&html).ok_or("TikTok profile not found or page format changed")?;
     let delta = daily_delta(ctx, "tiktok", followers);
     Ok(Outcome::Data(json!({ "followers": followers, "deltaToday": delta, "handle": format!("@{user}"), "metric": "followers" })))
@@ -801,15 +818,17 @@ async fn fetch_github(ctx: &Ctx) -> R<Outcome> {
         return Ok(Outcome::Unconfigured("Add a GitHub token (read:user, notifications)".into()));
     };
     let username = ctx.settings.providers.github_username.trim().to_string();
-    let query = if username.is_empty() {
-        "query { viewer { login contributionsCollection { contributionCalendar { totalContributions weeks { contributionDays { date contributionCount } } } } } }".to_string()
+    let payload = if username.is_empty() {
+        json!({
+            "query": "query { viewer { login contributionsCollection { contributionCalendar { totalContributions weeks { contributionDays { date contributionCount } } } } } }"
+        })
     } else {
-        format!(
-            "query {{ user(login: \"{}\") {{ login contributionsCollection {{ contributionCalendar {{ totalContributions weeks {{ contributionDays {{ date contributionCount }} }} }} }} }} }}",
-            username.replace('"', "")
-        )
+        json!({
+            "query": "query($login: String!) { user(login: $login) { login contributionsCollection { contributionCalendar { totalContributions weeks { contributionDays { date contributionCount } } } } } }",
+            "variables": { "login": username }
+        })
     };
-    let v = send_json(CLIENT.post("https://api.github.com/graphql").bearer_auth(&token).json(&json!({ "query": query }))).await?;
+    let v = send_json(CLIENT.post("https://api.github.com/graphql").bearer_auth(&token).json(&payload)).await?;
     if let Some(err) = path(&v, "errors.0.message").and_then(|m| m.as_str()) {
         return Err(err.to_string());
     }
@@ -840,7 +859,7 @@ async fn fetch_github(ctx: &Ctx) -> R<Outcome> {
         .query(&[("per_page", "50")])
         .send()
         .await
-        .map_err(|e| format!("network error: {e}"))?;
+        .map_err(|e| format!("network error: {}", e.without_url()))?;
     let more = resp.headers().get("link").and_then(|l| l.to_str().ok()).map(|l| l.contains("rel=\"next\"")).unwrap_or(false);
     let notifications = if resp.status().is_success() {
         resp.json::<Value>().await.ok().and_then(|n| n.as_array().map(|a| a.len())).unwrap_or(0)
@@ -915,16 +934,19 @@ async fn fetch_api_counter(ctx: &Ctx) -> R<Outcome> {
     if url.is_empty() {
         return Ok(Outcome::Unconfigured("Set a JSON endpoint URL for the API counter".into()));
     }
-    if !url.starts_with("https://") && !url.starts_with("http://localhost") && !url.starts_with("http://127.0.0.1") {
+    let parsed = reqwest::Url::parse(&url).map_err(|_| "invalid API counter URL".to_string())?;
+    let allowed = parsed.scheme() == "https"
+        || (parsed.scheme() == "http" && matches!(parsed.host_str(), Some("localhost" | "127.0.0.1")));
+    if !allowed {
         return Err("the API counter URL must be https:// (or localhost)".into());
     }
-    let mut req = CLIENT.get(&url);
+    let mut req = CLIENT.get(parsed);
     if let Some(token) = ctx.secret("api_counter_token") {
         req = req.bearer_auth(token);
     }
-    let resp = req.send().await.map_err(|e| format!("network error: {e}"))?;
+    let resp = req.send().await.map_err(|e| format!("network error: {}", e.without_url()))?;
     let status = resp.status();
-    let text = resp.text().await.map_err(|e| e.to_string())?;
+    let text = resp.text().await.map_err(|e| e.without_url().to_string())?;
     if !status.is_success() {
         return Err(format!("HTTP {}", status.as_u16()));
     }

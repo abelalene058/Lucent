@@ -107,9 +107,10 @@ function fromKelvin(k: number, u: string): number {
 function convert(value: number, from: string, to: string): number | null {
   const [f, t] = [from.toLowerCase(), to.toLowerCase()];
   if (TEMPS.has(f) && TEMPS.has(t)) return fromKelvin(toKelvin(value, f), t);
+  if (!Object.hasOwn(UNITS, f) || !Object.hasOwn(UNITS, t)) return null;
   const a = UNITS[f];
   const b = UNITS[t];
-  if (!a || !b || a[0] !== b[0]) return null;
+  if (a[0] !== b[0]) return null;
   return (value * a[1]) / b[1];
 }
 

@@ -384,8 +384,18 @@ function DayBadge({ now }: { now: Date }) {
   );
 }
 
+function safeEventTarget(raw?: string | null): string {
+  if (!raw) return "calendar-app";
+  try {
+    const parsed = new URL(raw.trim());
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : "calendar-app";
+  } catch {
+    return "calendar-app";
+  }
+}
+
 function openEvent(event: CalendarEvent) {
-  void ipc.openTarget(event.url ?? "calendar-app");
+  void ipc.openTarget(safeEventTarget(event.url));
 }
 
 export function CalendarWidget({ span }: WidgetProps) {

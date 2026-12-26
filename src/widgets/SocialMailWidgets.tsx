@@ -80,14 +80,14 @@ function SocialWidget(props: WidgetProps & { providerId: ProviderId; name: strin
 }
 
 export const XWidget = (p: WidgetProps) => (
-  <SocialWidget {...p} providerId="x" name="X" url={(d) => `https://x.com/${d.handle.replace(/^@/, "")}`} />
+  <SocialWidget {...p} providerId="x" name="X" url={(d) => `https://x.com/${encodeURIComponent(d.handle.replace(/^@/, ""))}`} />
 );
 export const YouTubeWidget = (p: WidgetProps) => (
   <SocialWidget {...p} providerId="youtube" name="YouTube" url={() => "https://studio.youtube.com"} />
 );
 export const TikTokWidget = (p: WidgetProps) => (
-  <SocialWidget {...p} providerId="tiktok" name="TikTok" url={(d) => `https://www.tiktok.com/@${d.handle.replace(/^@/, "")}`} />
+  <SocialWidget {...p} providerId="tiktok" name="TikTok" url={(d) => `https://www.tiktok.com/@${encodeURIComponent(d.handle.replace(/^@/, ""))}`} />
 );
 export const InstagramWidget = (p: WidgetProps) => (
-  <SocialWidget {...p} providerId="instagram" name="Instagram" url={(d) => `https://www.instagram.com/${d.handle.replace(/^@/, "")}`} />
+  <SocialWidget {...p} providerId="instagram" name="Instagram" url={(d) => `https://www.instagram.com/${encodeURIComponent(d.handle.replace(/^@/, ""))}`} />
 );

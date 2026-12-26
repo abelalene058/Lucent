@@ -37,20 +37,29 @@ export const EXTENSIONS: Record<string, string> = { "image/gif": "gif", "image/p
 
 const noteKey = (instanceId: string) => `media-frame:${instanceId}`;
 
+const VALID_FRAME_FILE = /^frame-\d+\.(gif|png|jpe?g|webp)$/i;
+
 function parse(raw: string): FrameConfig {
   try {
     const v = JSON.parse(raw) as Partial<FrameConfig>;
-    return { ...DEFAULT, ...v };
+    let source = v.source ?? null;
+    if (source?.kind === "url") {
+      const checked = safeImageUrl(source.url);
+      source = checked ? { kind: "url", url: checked } : null;
+    } else if (source?.kind === "file") {
+      source = VALID_FRAME_FILE.test(source.name) ? source : null;
+    }
+    return { ...DEFAULT, ...v, source };
   } catch {
     return DEFAULT;
   }
 }
 
-/** http(s) only: a pasted `file:` or `javascript:` URL is never used as an image source. */
+/** https only: reject plaintext http:, file:, javascript:, and other schemes. */
 export function safeImageUrl(text: string): string | null {
   try {
     const url = new URL(text.trim());
-    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+    return url.protocol === "https:" ? url.href : null;
   } catch {
     return null;
   }

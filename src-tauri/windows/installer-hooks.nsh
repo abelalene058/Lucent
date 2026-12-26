@@ -14,16 +14,19 @@ Var LegacyDesktopLnk
   ${If} $R9 != ""
   ${AndIf} $R9 != $INSTDIR
   ${AndIf} ${FileExists} "$R9\uninstall.exe"
-    ${If} ${FileExists} "$SMPROGRAMS\${NAME}.lnk"
-      StrCpy $LegacyStartMenuLnk 1
+    ${If} $R9 == "$LOCALAPPDATA\${NAME}"
+    ${OrIf} $R9 == "$PROGRAMFILES64\${NAME}"
+      ${If} ${FileExists} "$SMPROGRAMS\${NAME}.lnk"
+        StrCpy $LegacyStartMenuLnk 1
+      ${EndIf}
+      ${If} ${FileExists} "$DESKTOP\${NAME}.lnk"
+        StrCpy $LegacyDesktopLnk 1
+      ${EndIf}
+      ; Silent: closes the running old app, keeps its %APPDATA% folder, removes its shortcuts and Run entry.
+      ExecWait '"$R9\uninstall.exe" /S _?=$R9'
+      Delete "$R9\uninstall.exe"
+      RMDir "$R9"
     ${EndIf}
-    ${If} ${FileExists} "$DESKTOP\${NAME}.lnk"
-      StrCpy $LegacyDesktopLnk 1
-    ${EndIf}
-    ; Silent: closes the running old app, keeps its %APPDATA% folder, removes its shortcuts and Run entry.
-    ExecWait '"$R9\uninstall.exe" /S _?=$R9'
-    Delete "$R9\uninstall.exe"
-    RMDir "$R9"
   ${EndIf}
 !macroend
 
@@ -35,13 +38,13 @@ Var LegacyDesktopLnk
   StrCpy $R7 0
   ${Do}
     ; find exits 0 while a lucent.exe is listed.
-    nsExec::Exec 'cmd /c tasklist /FI "IMAGENAME eq ${MAINBINARYNAME}.exe" /NH | find /I "${MAINBINARYNAME}.exe"'
+    nsExec::Exec '"$SYSDIR\cmd.exe" /c ""$SYSDIR\tasklist.exe" /FI "IMAGENAME eq ${MAINBINARYNAME}.exe" /NH | "$SYSDIR\find.exe" /I "${MAINBINARYNAME}.exe""'
     Pop $R6
     ${If} $R6 != 0
       ${Break}
     ${EndIf}
     ${If} $R7 = 0
-      nsExec::Exec 'taskkill /IM "${MAINBINARYNAME}.exe"'
+      nsExec::Exec '"$SYSDIR\taskkill.exe" /IM "${MAINBINARYNAME}.exe"'
       Pop $R6
     ${EndIf}
     Sleep 500
